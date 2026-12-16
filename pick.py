@@ -19,6 +19,9 @@ DROP_GAP = 0.02  # release this far above the stack (m)
 
 REALTIME = p.getConnectionInfo()["connectionMethod"] == p.GUI  # slow down only in the GUI
 
+SPEED = 1.0  # global speed factor (below 1 = slower, e.g. for videos)
+on_status = lambda text: None  # called with the current step name; replace to follow along
+
 _finger_target = OPEN
 _attached = None  # constraint id when the fallback is in use
 
@@ -66,7 +69,7 @@ def move_to(target, orn, speed=0.25):
     """Move the gripper in a straight line to target (m) at speed (m/s)."""
     start, _ = ee_pose()
     target = np.array(target)
-    n = max(int(np.linalg.norm(target - start) / speed * 240), 60)
+    n = max(int(np.linalg.norm(target - start) / (speed * SPEED) * 240), int(60 / SPEED))
     for i in range(1, n + 1):
         s = 0.5 - 0.5 * np.cos(np.pi * i / n)  # ease in / ease out
         q = p.calculateInverseKinematics(scene.panda, EE, start + s * (target - start), orn,
@@ -80,7 +83,7 @@ def move_to(target, orn, speed=0.25):
 def move_joints(goal, duration=1.5):
     """Move smoothly in joint space (used for returning home)."""
     start = np.array([p.getJointState(scene.panda, j)[0] for j in ARM])
-    n = int(duration * 240)
+    n = int(duration / SPEED * 240)
     for i in range(1, n + 1):
         s = 0.5 - 0.5 * np.cos(np.pi * i / n)
         p.setJointMotorControlArray(scene.panda, ARM, p.POSITION_CONTROL,
@@ -118,6 +121,7 @@ def pick_and_place(x, y, angle):
     orn = gripper_down(yaw)
     cid = nearest_cube(x, y)
 
+    on_status("picking")
     set_gripper(OPEN, 30)
     move_to([x, y, HOVER], orn)  # above the cube, already rotated
     move_to([x, y, GRASP], orn, speed=0.1)  # go down slowly
@@ -145,6 +149,7 @@ def pick_and_place(x, y, angle):
                                        rel_pos, [0, 0, 0], rel_orn)
         move_to([x, y, HOVER], orn, speed=0.15)
 
+    on_status("moving to bin")
     # cubes are stacked in the bin; release just above the current top of the stack
     lo, hi = p.getAABB(scene.bin_id)
     top = BIN_FLOOR
@@ -158,11 +163,13 @@ def pick_and_place(x, y, angle):
     down = gripper_down(0)
     safe_z = release_z + 0.12  # clear of the stack and the bin walls
     move_to([bx, by, safe_z], down)  # above the stack
+    on_status("placing")
     move_to([bx, by, release_z], down, speed=0.1)  # lower the cube onto it
     if _attached is not None:
         p.removeConstraint(_attached)
         _attached = None
     set_gripper(OPEN)  # release
+    on_status("returning")
     step(60)  # let it settle
     move_to([bx, by, safe_z], down, speed=0.15)  # straight up, so the arm never drags the stack
     move_joints(HOME)  # back home

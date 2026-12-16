@@ -77,22 +77,28 @@ def find_cubes(image, H):
     return cubes
 
 
-def draw_cubes(image, cubes):
-    """Draw box, color name and x, y (cm) for each cube; labels never overlap."""
+def draw_cubes(image, cubes, coords=True):
+    """Draw box and color name (plus x, y in cm if coords) for each cube.
+    Labels avoid each other and the other cubes' boxes."""
     out = image.copy()
-    taken = []  # label rectangles already drawn (x0, y0, x1, y1)
     font = cv2.FONT_HERSHEY_SIMPLEX
-    for c in cubes:
-        box = c["box"].astype(int)
+    boxes = [c["box"].astype(int) for c in cubes]
+    rects = [(b[:, 0].min(), b[:, 1].min(), b[:, 0].max(), b[:, 1].max()) for b in boxes]
+    labels = []  # label rectangles already drawn
+
+    def hits(x0, y0, w, h, others):
+        return any(x0 < r[2] and x0 + w > r[0] and y0 - h < r[3] and y0 > r[1] for r in others)
+
+    for i, (c, box) in enumerate(zip(cubes, boxes)):
         cv2.polylines(out, [box], True, (255, 255, 255), 2)
-        text = f"{c['color']} {100 * c['x']:.1f},{100 * c['y']:.1f}"
+        text = c["color"] + (f" {100 * c['x']:.1f},{100 * c['y']:.1f}" if coords else "")
         (tw, th), _ = cv2.getTextSize(text, font, 0.45, 1)
         x0 = int(np.clip(box[:, 0].mean() - tw / 2, 2, scene.W - tw - 2))
-        y0 = box[:, 1].min() - 8  # start just above the box
-        # move the label up until it no longer hits another label or a box
-        while any(x0 < r[2] and x0 + tw > r[0] and y0 - th < r[3] and y0 > r[1] for r in taken):
-            y0 -= th + 4
-        taken.append((x0, y0 - th, x0 + tw, y0))
+        y0 = int(box[:, 1].min()) - 8  # start just above the box
+        others = rects[:i] + rects[i + 1:]
+        while y0 > th and hits(x0, y0, tw, th, others + labels):
+            y0 -= th + 4  # move up until it hits no other label or box
+        labels.append((x0, y0 - th, x0 + tw, y0))
         cv2.putText(out, text, (x0, y0), font, 0.45, (0, 0, 0), 3)
         cv2.putText(out, text, (x0, y0), font, 0.45, (255, 255, 255), 1)
     return out
