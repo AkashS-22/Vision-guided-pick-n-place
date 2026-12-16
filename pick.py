@@ -19,17 +19,27 @@ DROP_GAP = 0.02  # release this far above the stack (m)
 
 REALTIME = p.getConnectionInfo()["connectionMethod"] == p.GUI  # slow down only in the GUI
 
-# set up the robot: home pose, open gripper, grippy fingers
-for j, q in zip(ARM, HOME):
-    p.resetJointState(scene.panda, j, q)
-for j in FINGERS:
-    p.resetJointState(scene.panda, j, OPEN)
-    p.changeDynamics(scene.panda, j, lateralFriction=1.5)
-for _, cid in scene.cubes:
-    p.changeDynamics(cid, -1, lateralFriction=1.5)
-
 _finger_target = OPEN
 _attached = None  # constraint id when the fallback is in use
+
+
+def reset():
+    """Put the arm back in the home pose with open fingers (also drops any constraint)."""
+    global _finger_target, _attached
+    if _attached is not None:
+        p.removeConstraint(_attached)
+        _attached = None
+    _finger_target = OPEN
+    for j, q in zip(ARM, HOME):
+        p.resetJointState(scene.panda, j, q)
+    # motors keep their old targets, so point them at home too
+    p.setJointMotorControlArray(scene.panda, ARM, p.POSITION_CONTROL, HOME, forces=[200] * 7)
+    for j in FINGERS:
+        p.resetJointState(scene.panda, j, OPEN)
+        p.changeDynamics(scene.panda, j, lateralFriction=1.5)  # grippy fingers
+
+
+reset()
 
 
 def step(n=1):

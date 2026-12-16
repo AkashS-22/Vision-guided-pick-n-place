@@ -9,7 +9,7 @@ import pybullet as p
 import pybullet_data
 
 # ---------- setup ----------
-p.connect(p.GUI)
+p.connect(p.DIRECT if os.environ.get("VISION_HEADLESS") else p.GUI)  # no window when headless
 p.setAdditionalSearchPath(pybullet_data.getDataPath())
 p.setGravity(0, 0, -9.81)
 p.loadURDF("plane.urdf")
@@ -63,21 +63,33 @@ COLORS = {
     "orange": [1, 0.5, 0, 1],
 }
 CUBE = 0.025  # half size
-placed = []
-cubes = []
-for name in random.sample(list(COLORS), random.randint(4, 5)):
-    # random spot, away from markers and other cubes
-    while True:
-        x, y = random.uniform(0.4, 0.65), random.uniform(-0.15, 0.15)
-        spots = list(MARKER_POS.values()) + placed
-        if all(np.hypot(x - a, y - b) > 0.09 for a, b in spots):
-            break
-    placed.append((x, y))
-    col = p.createCollisionShape(p.GEOM_BOX, halfExtents=[CUBE] * 3)
-    vis = p.createVisualShape(p.GEOM_BOX, halfExtents=[CUBE] * 3, rgbaColor=COLORS[name])
-    cid = p.createMultiBody(0.1, col, vis, [x, y, TABLE_TOP + CUBE + 0.002],
-                            p.getQuaternionFromEuler([0, 0, random.uniform(0, np.pi)]))
-    cubes.append((name, cid))
+cubes = []  # (color name, body id)
+
+
+def spawn_cubes(n):
+    """Remove any old cubes and drop n new ones at random, non-touching spots."""
+    for _, cid in cubes:
+        p.removeBody(cid)
+    cubes.clear()
+    placed = []
+    for name in random.sample(list(COLORS), n):
+        # random spot in camera view and arm reach, away from markers and other cubes
+        # (0.09 m apart = at least 2 cm gap, even for cubes turned 45 deg)
+        while True:
+            x, y = random.uniform(0.4, 0.65), random.uniform(-0.15, 0.15)
+            spots = list(MARKER_POS.values()) + placed
+            if all(np.hypot(x - a, y - b) > 0.09 for a, b in spots):
+                break
+        placed.append((x, y))
+        col = p.createCollisionShape(p.GEOM_BOX, halfExtents=[CUBE] * 3)
+        vis = p.createVisualShape(p.GEOM_BOX, halfExtents=[CUBE] * 3, rgbaColor=COLORS[name])
+        cid = p.createMultiBody(0.1, col, vis, [x, y, TABLE_TOP + CUBE + 0.002],
+                                p.getQuaternionFromEuler([0, 0, random.uniform(0, np.pi)]))
+        p.changeDynamics(cid, -1, lateralFriction=1.5)  # grippy cubes
+        cubes.append((name, cid))
+
+
+spawn_cubes(random.randint(4, 5))
 
 # ---------- top-down camera ----------
 W, H = 640, 480

@@ -1,0 +1,2 @@
+runs,crashed_runs,cubes_total,cubes_detected,cubes_in_bin,pick_success_rate_pct,avg_detection_error_mm,max_detection_error_mm,fallback_grasps,finger_grasps,avg_time_per_cube_s
+50,0,250,250,250,100.0,0.199,0.941,0,250,1.4

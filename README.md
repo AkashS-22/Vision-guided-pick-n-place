@@ -14,4 +14,4 @@ python main.py
 
 ## Results
 Detection error: under 0.5 mm (simulation)
-Full 50-run test: coming soon
+Full 50-run test (5 cubes per run, seed 0-49, headless): 250/250 cubes placed in the bin (100%), 0 fallback grasps, detection error 0.20 mm average / 0.94 mm max, about 1.4 s per cube (simulation speed). Run it with `python test_runs.py`; results are in `results.csv` and `runs.csv`.
